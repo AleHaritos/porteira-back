@@ -8,11 +8,12 @@ public record FornecedorResponse(
         Long id,
         String nome,
         String especialidade,
+        Integer diaVencimento,
         BigDecimal saldoDevedor,
         String observacao,
         Boolean ativo
 ) {
     public static FornecedorResponse de(Fornecedor f, BigDecimal saldoDevedor) {
-        return new FornecedorResponse(f.getId(), f.getNome(), f.getEspecialidade(), saldoDevedor, f.getObservacao(), f.getAtivo());
+        return new FornecedorResponse(f.getId(), f.getNome(), f.getEspecialidade(), f.getDiaVencimento(), saldoDevedor, f.getObservacao(), f.getAtivo());
     }
 }

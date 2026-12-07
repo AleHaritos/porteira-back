@@ -49,8 +49,8 @@ public class ManutencaoParcelada {
     @Column(name = "observacao", length = 500)
     private String observacao;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "fornecedor_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "fornecedor_id")
     private Fornecedor fornecedor;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

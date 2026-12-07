@@ -1,6 +1,8 @@
 package com.example.fazendalosardo.model;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import lombok.*;
 
@@ -23,6 +25,11 @@ public class Fornecedor {
 
     @Column(name = "especialidade", length = 100)
     private String especialidade;
+
+    @Min(1)
+    @Max(28)
+    @Column(name = "dia_vencimento")
+    private Integer diaVencimento;
 
     @Column(name = "observacao", length = 500)
     private String observacao;

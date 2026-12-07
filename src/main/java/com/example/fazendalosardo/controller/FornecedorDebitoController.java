@@ -25,8 +25,8 @@ public class FornecedorDebitoController {
     public ResponseEntity<Page<FornecedorDebitoResponse>> listarPorFornecedorEStatus(
             @PathVariable Long fornecedorId,
             @RequestParam StatusParcela status,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
             @PageableDefault(size = 10) Pageable pageable,
             Authentication authentication) {
         return ResponseEntity.ok(fornecedorDebitoService.listarPorFornecedorEStatus(fornecedorId, status, dataInicio, dataFim, pageable, authentication.getName()));

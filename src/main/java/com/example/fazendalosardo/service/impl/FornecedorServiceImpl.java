@@ -30,6 +30,7 @@ public class FornecedorServiceImpl implements FornecedorService {
         Fornecedor fornecedor = new Fornecedor();
         fornecedor.setNome(request.nome());
         fornecedor.setEspecialidade(request.especialidade());
+        fornecedor.setDiaVencimento(request.diaVencimento());
         fornecedor.setObservacao(request.observacao());
         fornecedor.setFazenda(fazenda);
         fornecedor.setAtivo(true);

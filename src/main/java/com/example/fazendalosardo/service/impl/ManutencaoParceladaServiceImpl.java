@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -57,7 +58,9 @@ public class ManutencaoParceladaServiceImpl implements ManutencaoParceladaServic
                     .orElseThrow(() -> new NotFoundException("Equipamento não encontrado"));
         }
 
-        Fornecedor fornecedor = fornecedorRepository.findById(request.fornecedorId())
+        // Fornecedor é opcional: parcelamento sem fornecedor usa a data da 1ª parcela informada
+        Fornecedor fornecedor = request.fornecedorId() == null ? null
+                : fornecedorRepository.findById(request.fornecedorId())
                 .orElseThrow(() -> new NotFoundException("Fornecedor não encontrado"));
 
         helper.validarVinculoXor(request.negocioId(), request.safraId(), request.projetoId());
@@ -86,24 +89,58 @@ public class ManutencaoParceladaServiceImpl implements ManutencaoParceladaServic
         manutencao.setSafra(safra);
         manutencao.setProjeto(projeto);
         manutencao.setAtivo(true);
-        manutencao.setParcelas(gerarParcelas(manutencao, request.valoresParcelas(), request.primeiraDataVencimento()));
+        manutencao.setParcelas(gerarParcelas(manutencao, request.valoresParcelas(),
+                fornecedor != null ? fornecedor.getDiaVencimento() : null, request.primeiraDataVencimento()));
 
         return ManutencaoParceladaResponse.de(manutencaoParceladaRepository.save(manutencao));
     }
 
+    /**
+     * Fornecedor com dia de vencimento: todas as parcelas vencem nesse dia, mês a mês.
+     * Sem fornecedor, ou fornecedor sem dia: primeira data informada + 1 mês por parcela.
+     */
     private List<ParcelaManutencao> gerarParcelas(ManutencaoParcelada manutencao, List<BigDecimal> valoresParcelas,
-                                                  LocalDate primeiraDataVencimento) {
+                                                  Integer diaVencimento, LocalDate primeiraDataVencimento) {
+        List<LocalDate> vencimentos = calcularVencimentos(valoresParcelas.size(), diaVencimento, primeiraDataVencimento);
+
         List<ParcelaManutencao> parcelas = new ArrayList<>();
         for (int i = 0; i < valoresParcelas.size(); i++) {
             ParcelaManutencao parcela = new ParcelaManutencao();
             parcela.setManutencaoParcelada(manutencao);
             parcela.setNumeroParcela(i + 1);
-            parcela.setDataVencimento(primeiraDataVencimento.plusMonths(i));
+            parcela.setDataVencimento(vencimentos.get(i));
             parcela.setStatus(StatusParcela.PENDENTE);
             parcela.setValor(valoresParcelas.get(i));
             parcelas.add(parcela);
         }
         return parcelas;
+    }
+
+    private List<LocalDate> calcularVencimentos(int quantidade, Integer diaVencimento, LocalDate primeiraDataVencimento) {
+        List<LocalDate> vencimentos = new ArrayList<>();
+
+        if (diaVencimento == null) {
+            if (primeiraDataVencimento == null) {
+                throw new BusinessException("Informe a data de vencimento da primeira parcela");
+            }
+            for (int i = 0; i < quantidade; i++) {
+                vencimentos.add(primeiraDataVencimento.plusMonths(i));
+            }
+            return vencimentos;
+        }
+
+        // Primeira parcela: próxima ocorrência do dia (hoje, se hoje for o dia)
+        LocalDate hoje = LocalDate.now();
+        YearMonth primeiroMes = hoje.getDayOfMonth() <= diaVencimento
+                ? YearMonth.from(hoje)
+                : YearMonth.from(hoje).plusMonths(1);
+
+        for (int i = 0; i < quantidade; i++) {
+            YearMonth mes = primeiroMes.plusMonths(i);
+            // min(...) é só uma proteção: o cadastro já limita o dia a 1..28
+            vencimentos.add(mes.atDay(Math.min(diaVencimento, mes.lengthOfMonth())));
+        }
+        return vencimentos;
     }
 
     @Override

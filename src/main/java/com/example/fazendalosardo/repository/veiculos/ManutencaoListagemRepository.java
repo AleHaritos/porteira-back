@@ -46,7 +46,7 @@ public class ManutencaoListagemRepository {
             FROM parcelas_manutencao p
             JOIN manutencoes_parceladas mp ON mp.id = p.manutencao_parcelada_id
             JOIN veiculos v2 ON v2.id = mp.veiculo_id
-            JOIN fornecedores fo ON fo.id = mp.fornecedor_id
+            LEFT JOIN fornecedores fo ON fo.id = mp.fornecedor_id
             LEFT JOIN negocio n2 ON n2.id = mp.negocio_id
             LEFT JOIN safras s2 ON s2.id = mp.safra_id
             LEFT JOIN projeto pr2 ON pr2.id = mp.projeto_id
@@ -85,7 +85,7 @@ public class ManutencaoListagemRepository {
             FROM parcelas_manutencao p
             JOIN manutencoes_parceladas mp ON mp.id = p.manutencao_parcelada_id
             JOIN equipamentos e2 ON e2.id = mp.equipamento_id
-            JOIN fornecedores fo ON fo.id = mp.fornecedor_id
+            LEFT JOIN fornecedores fo ON fo.id = mp.fornecedor_id
             LEFT JOIN negocio n2 ON n2.id = mp.negocio_id
             LEFT JOIN safras s2 ON s2.id = mp.safra_id
             LEFT JOIN projeto pr2 ON pr2.id = mp.projeto_id
@@ -104,7 +104,7 @@ public class ManutencaoListagemRepository {
     }
 
     private Page<ManutencaoListagemRow> executar(String unionSql, Long fazendaId, Long ativoId, LocalDate dataInicio, LocalDate dataFim, Pageable pageable) {
-        String sqlPaginado = unionSql + " ORDER BY data DESC LIMIT ? OFFSET ?";
+        String sqlPaginado = unionSql + " ORDER BY data DESC, origem, id DESC LIMIT ? OFFSET ?";
 
         List<ManutencaoListagemRow> conteudo = jdbcTemplate.query(
                 sqlPaginado,

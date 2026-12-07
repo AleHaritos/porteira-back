@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 @Repository
@@ -17,6 +18,7 @@ import java.util.List;
 public class FornecedorDebitoRepository {
 
     private final JdbcTemplate jdbcTemplate;
+
     private static final String UNION_SQL = """
         SELECT 'VEICULO' AS origem, m.id AS id, v.nome AS nome_ativo, m.tipo AS tipo,
                m.descricao AS descricao, m.data AS data, m.valor AS valor,
@@ -24,7 +26,7 @@ public class FornecedorDebitoRepository {
         FROM manutencoes m
         JOIN veiculos v ON v.id = m.veiculo_id
         WHERE m.fornecedor_id = ? AND m.status_pagamento = ? AND m.ativo = true
-          AND m.data >= ? AND m.data <= ?
+        %s
 
         UNION ALL
 
@@ -34,7 +36,7 @@ public class FornecedorDebitoRepository {
         FROM manutencoes_equipamento me
         JOIN equipamentos e ON e.id = me.equipamento_id
         WHERE me.fornecedor_id = ? AND me.status_pagamento = ? AND me.ativo = true
-          AND me.data >= ? AND me.data <= ?
+        %s
 
         UNION ALL
 
@@ -44,7 +46,7 @@ public class FornecedorDebitoRepository {
         FROM contas_fornecedor cf
         JOIN fornecedores f ON f.id = cf.fornecedor_id
         WHERE cf.fornecedor_id = ? AND cf.status_pagamento = ?
-          AND cf.data >= ? AND cf.data <= ?
+        %s
 
         UNION ALL
 
@@ -57,7 +59,7 @@ public class FornecedorDebitoRepository {
         LEFT JOIN veiculos v2 ON v2.id = mp.veiculo_id
         LEFT JOIN equipamentos e2 ON e2.id = mp.equipamento_id
         WHERE mp.fornecedor_id = ? AND p.status = ? AND mp.ativo = true
-          AND p.data_vencimento >= ? AND p.data_vencimento <= ?
+        %s
         """;
 
     private static final String UNION_SQL_SOMA = """
@@ -86,7 +88,13 @@ public class FornecedorDebitoRepository {
         """;
 
     public Page<FornecedorDebitoRow> buscarPorFornecedorEStatus(Long fornecedorId, String status, LocalDate dataInicio, LocalDate dataFim, Pageable pageable) {
-        String sqlPaginado = UNION_SQL + " ORDER BY data DESC LIMIT ? OFFSET ?";
+        String unionSql = montarUnionSql(dataInicio, dataFim);
+        List<Object> parametros = montarParametros(fornecedorId, status, dataInicio, dataFim);
+
+        String sqlPaginado = unionSql + " ORDER BY data DESC, origem, id DESC LIMIT ? OFFSET ?";
+        List<Object> parametrosPaginado = new ArrayList<>(parametros);
+        parametrosPaginado.add(pageable.getPageSize());
+        parametrosPaginado.add(pageable.getOffset());
 
         List<FornecedorDebitoRow> conteudo = jdbcTemplate.query(
                 sqlPaginado,
@@ -101,21 +109,11 @@ public class FornecedorDebitoRepository {
                         rs.getString("status_pagamento"),
                         rs.getObject("data_baixa", LocalDate.class)
                 ),
-                fornecedorId, status, dataInicio, dataFim,
-                fornecedorId, status, dataInicio, dataFim,
-                fornecedorId, status, dataInicio, dataFim,
-                fornecedorId, status, dataInicio, dataFim,
-                pageable.getPageSize(), pageable.getOffset()
+                parametrosPaginado.toArray()
         );
 
-        String sqlContagem = "SELECT COUNT(*) FROM (" + UNION_SQL + ") AS total";
-        Long total = jdbcTemplate.queryForObject(
-                sqlContagem, Long.class,
-                fornecedorId, status, dataInicio, dataFim,
-                fornecedorId, status, dataInicio, dataFim,
-                fornecedorId, status, dataInicio, dataFim,
-                fornecedorId, status, dataInicio, dataFim
-        );
+        String sqlContagem = "SELECT COUNT(*) FROM (" + unionSql + ") AS total";
+        Long total = jdbcTemplate.queryForObject(sqlContagem, Long.class, parametros.toArray());
 
         return new PageImpl<>(conteudo, pageable, total != null ? total : 0);
     }
@@ -125,5 +123,32 @@ public class FornecedorDebitoRepository {
         BigDecimal resultado = jdbcTemplate.queryForObject(sql, BigDecimal.class,
                 fornecedorId, fornecedorId, fornecedorId, fornecedorId);
         return resultado != null ? resultado : BigDecimal.ZERO;
+    }
+
+    private static String montarUnionSql(LocalDate dataInicio, LocalDate dataFim) {
+        return UNION_SQL.formatted(
+                filtroData("m.data", dataInicio, dataFim),
+                filtroData("me.data", dataInicio, dataFim),
+                filtroData("cf.data", dataInicio, dataFim),
+                filtroData("p.data_vencimento", dataInicio, dataFim)
+        );
+    }
+
+    private static String filtroData(String coluna, LocalDate dataInicio, LocalDate dataFim) {
+        StringBuilder filtro = new StringBuilder();
+        if (dataInicio != null) filtro.append(" AND ").append(coluna).append(" >= ?");
+        if (dataFim != null) filtro.append(" AND ").append(coluna).append(" <= ?");
+        return filtro.toString();
+    }
+
+    private static List<Object> montarParametros(Long fornecedorId, String status, LocalDate dataInicio, LocalDate dataFim) {
+        List<Object> parametros = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            parametros.add(fornecedorId);
+            parametros.add(status);
+            if (dataInicio != null) parametros.add(dataInicio);
+            if (dataFim != null) parametros.add(dataFim);
+        }
+        return parametros;
     }
 }

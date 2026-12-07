@@ -31,7 +31,7 @@ public record ParcelaManutencaoResponse(
         return new ParcelaManutencaoResponse(
                 p.getId(), p.getNumeroParcela(), m.getNumeroParcelas(), p.getValor(), p.getDataVencimento(),
                 p.getStatus().name(), p.getDataBaixa(), m.getId(), m.getDescricao(), ativoNome, m.getTipo(),
-                m.getFornecedor().getNome(), vinculo
+                m.getFornecedor() != null ? m.getFornecedor().getNome() : null, vinculo
         );
     }
 }

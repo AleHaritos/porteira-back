@@ -11,6 +11,7 @@ import com.example.fazendalosardo.model.safras.Safra;
 import com.example.fazendalosardo.repository.FazendaColaboradorRepository;
 import com.example.fazendalosardo.repository.FazendaRepository;
 import com.example.fazendalosardo.repository.NegocioRepository;
+import com.example.fazendalosardo.repository.financeiro.ContaPendenteListagemRepository;
 import com.example.fazendalosardo.repository.financeiro.ContaPendenteRepository;
 import com.example.fazendalosardo.repository.financeiro.ParcelaContaPendenteRepository;
 import com.example.fazendalosardo.repository.financeiro.TransacaoRepository;
@@ -39,6 +40,7 @@ public class ContaPendenteServiceImpl implements ContaPendenteService {
     private final FazendaRepository fazendaRepository;
     private final NegocioRepository negocioRepository;
     private final SafraRepository safraRepository;
+    private final ContaPendenteListagemRepository contaPendenteListagemRepository;
 
 
     @Override
@@ -109,8 +111,7 @@ public class ContaPendenteServiceImpl implements ContaPendenteService {
 
         validarAcesso(fazenda, numeroUsuarioLogado);
 
-        return parcelaContaPendenteRepository.buscarPorFazenda(fazendaId, status, tipo, pageable)
-                .map(this::toParcelaResponse);
+        return contaPendenteListagemRepository.buscarPorFazenda(fazendaId, status, tipo, pageable);
     }
 
     @Override
@@ -173,7 +174,8 @@ public class ContaPendenteServiceImpl implements ContaPendenteService {
                 p.getId(), p.getNumeroParcela(), conta.getNumeroParcelas(), p.getValor(), p.getDataVencimento(),
                 p.getStatus().name(), p.getDataBaixa(), conta.getTipo(), conta.getId(), conta.getDescricao(),
                 conta.getNegocio() != null ? conta.getNegocio().getNome() : null,
-                conta.getSafra() != null ? conta.getSafra().getNome() : null);
+                conta.getSafra() != null ? conta.getSafra().getNome() : null,
+                null, "CONTA");
     }
 
     private void validarAcesso(Fazenda fazenda, String numeroUsuarioLogado) {

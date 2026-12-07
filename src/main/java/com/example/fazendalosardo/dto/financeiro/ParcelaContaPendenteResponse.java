@@ -17,6 +17,8 @@ public record ParcelaContaPendenteResponse(
         Long contaPendenteId,
         String descricao,
         String negocioNome,
-        String safraNome
+        String safraNome,
+        String projetoNome,
+        String origem
 ) {
 }

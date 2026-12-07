@@ -30,7 +30,8 @@ public record ManutencaoParceladaResponse(
                 m.getEquipamento() != null ? m.getEquipamento().getId() : null,
                 m.getEquipamento() != null ? m.getEquipamento().getNome() : null,
                 m.getTipo(), m.getDescricao(), m.getValorTotal(), m.getNumeroParcelas(),
-                m.getFornecedor().getNome(), vinculo, m.getObservacao()
+                m.getFornecedor() != null ? m.getFornecedor().getNome() : null,
+                vinculo, m.getObservacao()
         );
     }
 }

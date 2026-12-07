@@ -15,11 +15,11 @@ public record ManutencaoParceladaRequest(
         String descricao,
         Integer kmAtual,
         String observacao,
-        @NotNull Long fornecedorId,
+        Long fornecedorId,
         Long negocioId,
         Long safraId,
         Long projetoId,
-        @NotNull LocalDate primeiraDataVencimento,
+        LocalDate primeiraDataVencimento,
         @NotEmpty List<@Positive BigDecimal> valoresParcelas
 ) {
 }
