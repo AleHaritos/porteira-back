@@ -19,6 +19,8 @@ public record ParcelaContaPendenteResponse(
         String negocioNome,
         String safraNome,
         String projetoNome,
-        String origem
+        String origem,
+        String competencia,
+        Integer quantidadeItens
 ) {
 }

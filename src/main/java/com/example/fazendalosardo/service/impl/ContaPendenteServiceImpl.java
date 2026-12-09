@@ -1,7 +1,9 @@
 package com.example.fazendalosardo.service.impl;
 
+import com.example.fazendalosardo.dto.financeiro.BaixaFornecedorResponse;
 import com.example.fazendalosardo.dto.financeiro.ContaPendenteRequest;
 import com.example.fazendalosardo.dto.financeiro.ContaPendenteResponse;
+import com.example.fazendalosardo.dto.financeiro.ItemFornecedorPendenteResponse;
 import com.example.fazendalosardo.dto.financeiro.ParcelaContaPendenteResponse;
 import com.example.fazendalosardo.exception.BusinessException;
 import com.example.fazendalosardo.model.*;
@@ -16,22 +18,33 @@ import com.example.fazendalosardo.repository.financeiro.ContaPendenteRepository;
 import com.example.fazendalosardo.repository.financeiro.ParcelaContaPendenteRepository;
 import com.example.fazendalosardo.repository.financeiro.TransacaoRepository;
 import com.example.fazendalosardo.repository.safras.SafraRepository;
+import com.example.fazendalosardo.service.ContaFornecedorService;
 import com.example.fazendalosardo.service.ContaPendenteService;
+import com.example.fazendalosardo.service.ManutencaoEquipamentoService;
+import com.example.fazendalosardo.service.ManutencaoParceladaService;
+import com.example.fazendalosardo.service.ManutencaoService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 
 @Service
 @RequiredArgsConstructor
 public class ContaPendenteServiceImpl implements ContaPendenteService {
+
+    // Origens dos itens que compõem a linha de um fornecedor (iguais às do ContaPendenteListagemRepository)
+    private static final String ORIGEM_ITEM_MANUTENCAO = "MANUTENCAO";
+    private static final String ORIGEM_ITEM_CONTA_FORNECEDOR = "CONTA_FORNECEDOR";
+    private static final String ORIGEM_ITEM_VEICULO = "VEICULO";
+    private static final String ORIGEM_ITEM_EQUIPAMENTO = "EQUIPAMENTO";
 
     private final ContaPendenteRepository contaPendenteRepository;
     private final ParcelaContaPendenteRepository parcelaContaPendenteRepository;
@@ -41,6 +54,10 @@ public class ContaPendenteServiceImpl implements ContaPendenteService {
     private final NegocioRepository negocioRepository;
     private final SafraRepository safraRepository;
     private final ContaPendenteListagemRepository contaPendenteListagemRepository;
+    private final ManutencaoParceladaService manutencaoParceladaService;
+    private final ManutencaoService manutencaoService;
+    private final ManutencaoEquipamentoService manutencaoEquipamentoService;
+    private final ContaFornecedorService contaFornecedorService;
 
 
     @Override
@@ -105,13 +122,18 @@ public class ContaPendenteServiceImpl implements ContaPendenteService {
 
     @Override
     public Page<ParcelaContaPendenteResponse> buscarParcelasPorFazenda(Long fazendaId, StatusParcela status, TipoTransacao tipo,
+                                                                       LocalDate dataInicio, LocalDate dataFim,
                                                                        Pageable pageable, String numeroUsuarioLogado) {
         Fazenda fazenda = fazendaRepository.findById(fazendaId)
                 .orElseThrow(() -> new EntityNotFoundException("Fazenda não encontrada"));
 
         validarAcesso(fazenda, numeroUsuarioLogado);
 
-        return contaPendenteListagemRepository.buscarPorFazenda(fazendaId, status, tipo, pageable);
+        if (dataInicio != null && dataFim != null && dataInicio.isAfter(dataFim)) {
+            throw new BusinessException("A data inicial não pode ser maior que a data final");
+        }
+
+        return contaPendenteListagemRepository.buscarPorFazenda(fazendaId, status, tipo, dataInicio, dataFim, pageable);
     }
 
     @Override
@@ -136,6 +158,7 @@ public class ContaPendenteServiceImpl implements ContaPendenteService {
         transacao.setFazenda(conta.getFazenda());
         transacao.setNegocio(conta.getNegocio());
         transacao.setSafra(conta.getSafra());
+        transacao.setProjeto(conta.getProjeto());
         transacao.setAtivo(true);
 
         transacaoRepository.save(transacao);
@@ -146,6 +169,58 @@ public class ContaPendenteServiceImpl implements ContaPendenteService {
         parcelaContaPendenteRepository.save(parcela);
 
         return toParcelaResponse(parcela);
+    }
+
+    @Override
+    public List<ItemFornecedorPendenteResponse> listarItensFornecedor(Long fazendaId, Long fornecedorId, YearMonth competencia,
+                                                                      StatusParcela status, String numeroUsuarioLogado) {
+        Fazenda fazenda = fazendaRepository.findById(fazendaId)
+                .orElseThrow(() -> new EntityNotFoundException("Fazenda não encontrada"));
+
+        validarAcesso(fazenda, numeroUsuarioLogado);
+
+        return contaPendenteListagemRepository.buscarItensFornecedor(fazendaId, fornecedorId, competencia, status);
+    }
+
+    /**
+     * Baixa todos os itens pendentes do fornecedor no mês, delegando para a baixa de cada origem
+     * (a mesma do botão "Pagar" da tela do fornecedor: uma transação de gasto por item).
+     * Tudo ou nada: se um item falhar, nenhum é baixado.
+     */
+    @Override
+    @Transactional
+    public BaixaFornecedorResponse darBaixaFornecedor(Long fazendaId, Long fornecedorId, YearMonth competencia,
+                                                      LocalDate dataBaixa, String numeroUsuarioLogado) {
+        Fazenda fazenda = fazendaRepository.findById(fazendaId)
+                .orElseThrow(() -> new EntityNotFoundException("Fazenda não encontrada"));
+
+        validarAcesso(fazenda, numeroUsuarioLogado);
+
+        List<ItemFornecedorPendenteResponse> itens = contaPendenteListagemRepository
+                .buscarItensFornecedor(fazendaId, fornecedorId, competencia, StatusParcela.PENDENTE);
+
+        if (itens.isEmpty()) {
+            throw new BusinessException("Não há itens pendentes deste fornecedor no mês informado");
+        }
+
+        BigDecimal total = BigDecimal.ZERO;
+
+        for (ItemFornecedorPendenteResponse item : itens) {
+            switch (item.origem()) {
+                case ORIGEM_ITEM_VEICULO ->
+                        manutencaoService.darBaixa(item.id(), dataBaixa, numeroUsuarioLogado);
+                case ORIGEM_ITEM_EQUIPAMENTO ->
+                        manutencaoEquipamentoService.darBaixa(item.id(), dataBaixa, numeroUsuarioLogado);
+                case ORIGEM_ITEM_CONTA_FORNECEDOR ->
+                        contaFornecedorService.darBaixa(item.id(), dataBaixa, numeroUsuarioLogado);
+                case ORIGEM_ITEM_MANUTENCAO ->
+                        manutencaoParceladaService.darBaixa(item.id(), dataBaixa, numeroUsuarioLogado);
+                default -> throw new IllegalStateException("Origem de item desconhecida: " + item.origem());
+            }
+            total = total.add(item.valor());
+        }
+
+        return new BaixaFornecedorResponse(itens.size(), total);
     }
 
     private String formatarDescricaoTransacao(ContaPendente conta, ParcelaContaPendente parcela) {
@@ -175,7 +250,8 @@ public class ContaPendenteServiceImpl implements ContaPendenteService {
                 p.getStatus().name(), p.getDataBaixa(), conta.getTipo(), conta.getId(), conta.getDescricao(),
                 conta.getNegocio() != null ? conta.getNegocio().getNome() : null,
                 conta.getSafra() != null ? conta.getSafra().getNome() : null,
-                null, "CONTA");
+                conta.getProjeto() != null ? conta.getProjeto().getNome() : null,
+                "CONTA", null, 1);
     }
 
     private void validarAcesso(Fazenda fazenda, String numeroUsuarioLogado) {

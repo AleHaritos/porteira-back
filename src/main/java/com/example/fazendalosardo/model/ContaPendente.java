@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -47,6 +48,17 @@ public class ContaPendente {
     @ManyToOne
     @JoinColumn(name = "safra_id")
     private Safra safra;
+
+    @ManyToOne
+    @JoinColumn(name = "projeto_id")
+    private Projeto projeto;
+
+    @ManyToOne
+    @JoinColumn(name = "custo_fixo_id")
+    private CustoFixo custoFixo;
+
+    @Column(name = "competencia")
+    private LocalDate competencia;
 
     private String observacao;
 

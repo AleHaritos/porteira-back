@@ -1,7 +1,9 @@
 package com.example.fazendalosardo.controller;
 
+import com.example.fazendalosardo.dto.financeiro.BaixaFornecedorResponse;
 import com.example.fazendalosardo.dto.financeiro.ContaPendenteRequest;
 import com.example.fazendalosardo.dto.financeiro.ContaPendenteResponse;
+import com.example.fazendalosardo.dto.financeiro.ItemFornecedorPendenteResponse;
 import com.example.fazendalosardo.dto.financeiro.ParcelaContaPendenteResponse;
 import com.example.fazendalosardo.model.enums.StatusParcela;
 import com.example.fazendalosardo.model.enums.TipoTransacao;
@@ -15,6 +17,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
 
 @RestController
 @RequestMapping("/conta-pendente")
@@ -34,10 +38,14 @@ public class ContaPendenteController {
             @PathVariable Long fazendaId,
             @RequestParam(required = false) StatusParcela status,
             @RequestParam(required = false) TipoTransacao tipo,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
             Pageable pageable,
             Authentication authentication) {
-        return ResponseEntity.ok(contaPendenteService.buscarParcelasPorFazenda(fazendaId, status, tipo, pageable, authentication.getName()));
+        return ResponseEntity.ok(contaPendenteService.buscarParcelasPorFazenda(
+                fazendaId, status, tipo, dataInicio, dataFim, pageable, authentication.getName()));
     }
+
 
     @PatchMapping("/parcela/{parcelaId}/baixa")
     public ResponseEntity<ParcelaContaPendenteResponse> darBaixa(
@@ -45,5 +53,27 @@ public class ContaPendenteController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataBaixa,
             Authentication authentication) {
         return ResponseEntity.ok(contaPendenteService.darBaixa(parcelaId, dataBaixa, authentication.getName()));
+    }
+
+    @GetMapping("/fazenda/{fazendaId}/fornecedor/{fornecedorId}/itens")
+    public ResponseEntity<List<ItemFornecedorPendenteResponse>> itensFornecedor(
+            @PathVariable Long fazendaId,
+            @PathVariable Long fornecedorId,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth competencia,
+            @RequestParam(required = false) StatusParcela status,
+            Authentication authentication) {
+        return ResponseEntity.ok(contaPendenteService.listarItensFornecedor(
+                fazendaId, fornecedorId, competencia, status, authentication.getName()));
+    }
+
+    @PatchMapping("/fazenda/{fazendaId}/fornecedor/{fornecedorId}/baixa")
+    public ResponseEntity<BaixaFornecedorResponse> darBaixaFornecedor(
+            @PathVariable Long fazendaId,
+            @PathVariable Long fornecedorId,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth competencia,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataBaixa,
+            Authentication authentication) {
+        return ResponseEntity.ok(contaPendenteService.darBaixaFornecedor(
+                fazendaId, fornecedorId, competencia, dataBaixa, authentication.getName()));
     }
 }
